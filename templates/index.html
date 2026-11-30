@@ -104,15 +104,15 @@
         <div class="metric-grid compact-metrics">
           <article class="metric-card red"><div class="metric-top"><span>Demoras identificadas</span><span class="metric-icon">!</span></div><strong id="alertCount">—</strong><small>Pedidos por encima del límite</small></article>
           <article class="metric-card amber"><div class="metric-top"><span>Etapas involucradas</span><span class="metric-icon">◷</span></div><strong id="alertStages">—</strong><small>Con al menos una alerta</small></article>
-          <article class="metric-card blue"><div class="metric-top"><span>Regla de evaluación</span><span class="metric-icon">⌁</span></div><strong id="thresholdState">—</strong><small>Según configuración disponible</small></article>
+          <article class="metric-card blue"><div class="metric-top"><span>Configuración de umbrales</span><span class="metric-icon">⚙</span></div><strong id="thresholdState">—</strong><small>Parámetros de Operaciones</small></article>
         </div>
-        <article class="panel"><div class="panel-heading"><div><h2>Pedidos para revisión</h2><p>La alerta es informativa; no confirma por sí sola una incidencia física.</p></div></div>
-          <div class="table-wrap"><table><thead><tr><th>Pedido</th><th>Etapa</th><th>Ubicación</th><th>Tiempo actual</th><th>Tiempo límite</th><th>Exceso</th><th></th></tr></thead><tbody id="alertsTable"><tr><td colspan="7" class="table-empty">Cargando alertas…</td></tr></tbody></table></div>
+        <article class="panel">
+          <div class="panel-heading"><div><h2>Registros para revisión</h2><p>Detalle de alertas calculadas por el sistema</p></div></div>
+          <div class="table-wrap"><table><thead><tr><th>Pedido</th><th>Etapa</th><th>Ubicación</th><th>Tiempo transcurrido</th><th>Límite</th><th>Exceso</th><th></th></tr></thead><tbody id="alertsTable"><tr><td colspan="7" class="table-empty">Cargando…</td></tr></tbody></table></div>
         </article>
       </section>
-
-      <section class="page" id="page-ai">
-        <div class="page-heading"><div><div class="eyebrow">ANÁLISIS ASISTIDO</div><h1>Informes con inteligencia artificial</h1><p>Genera resúmenes, consulta información y analiza posibles demoras usando los datos disponibles.</p></div><span class="ai-chip">✧ Asistente IA</span></div>
+            <section class="page" id="page-ai">
+        <div class="page-heading"><div><div class="eyebrow">ANÁLISIS ASISTIDO</div><h1>Informes con IA</h1><p>Genera resúmenes y consultas sobre la información operativa disponible.</p></div></div>
         <div class="notice-banner" id="aiNotice">La conexión con el servicio de IA está pendiente de autorización y configuración empresarial.</div>
         <div class="ai-layout">
           <article class="panel ai-actions">
@@ -144,11 +144,11 @@
           <div>
             <div class="eyebrow">ORIGEN DE LA INFORMACIÓN</div>
             <h1>Conexión SAP EWM</h1>
-            <p>Consulta la conexión SAP EWM y carga el extracto Excel de operación desde esta misma sección.</p>
+            <p>Configura la conexión directa con SAP EWM o utiliza un extracto Excel exportado desde EWM como método alternativo.</p>
           </div>
         </div>
 
-        <div class="connection-method-selector panel hidden" aria-hidden="true">
+        <div class="connection-method-selector panel">
           <div class="connection-method-selector-copy">
             <div class="eyebrow">SELECCIÓN DE FUENTE</div>
             <h2>Método de conexión</h2>
@@ -169,8 +169,8 @@
             <div class="connection-header">
               <div class="sap-mark">SAP</div>
               <div>
-                <h2>SAP TM - EWM PRD</h2>
-                <p>Entorno SAP identificado: PS4 · mandante 100 · almacén MD01.</p>
+                <h2>Conexión directa SAP EWM</h2>
+                <p>Entorno identificado durante la revisión en SAP GUI: PS4 · mandante 100 · almacén MD01.</p>
               </div>
               <span class="status-badge neutral" id="ewmStatusBadge">Sin conexión</span>
             </div>
@@ -200,7 +200,7 @@
             </div>
           </article>
 
-          <article class="panel connection-source-alternative connection-method-panel" id="excelConnectionPanel" aria-labelledby="excelSourceTitle">
+          <article class="panel connection-source-alternative connection-method-panel hidden" id="excelConnectionPanel" aria-labelledby="excelSourceTitle">
             <div class="excel-source-heading">
               <div class="excel-mark">XLSX</div>
               <div class="excel-source-copy">
@@ -271,8 +271,10 @@
                   <span>Fecha de salida de mercancías</span>
                   <span>Transportista</span>
                   <span>Itinerario</span>
+                  <span>Ubicación simulada</span>
+                  <span>Pasos simulados 1, 2 y 3</span>
                 </div>
-                <p class="security-note">La DT se consulta desde el campo original Unidad de transporte. Las UMp se muestran solo si el Excel incluye una columna explícita de UMp o los campos de prueba compatibles.</p>
+                <p class="security-note">La DT se consulta desde el campo original Unidad de transporte. Las UMp, ubicaciones y pasos simulados se muestran solo si el Excel incluye las columnas correspondientes. Los datos de prueba no son estados reales de SAP.</p>
               </details>
             </div>
           </article>

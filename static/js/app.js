@@ -42,7 +42,8 @@ function stageMinutes(order) {
 function statusClass(status) {
   const text = String(status || '').toLowerCase();
   if (text.includes('demora') || text.includes('retras') || text.includes('faltante') || text.includes('error')) return 'danger';
-  if (text.includes('sin novedad') || ((text.includes('salida') && text.includes('registrada')) || text.includes('despachado') || text.includes('confirm'))) return 'success';
+  if (text.includes('sin novedad') || text.includes('completado') || ((text.includes('salida') && text.includes('registrada')) || text.includes('despachado') || text.includes('confirm'))) return 'success';
+  if (text.includes('iniciado')) return 'info';
   if (text.includes('parcial') || text.includes('proceso') || text.includes('empaque') || text.includes('picking') || text.includes('cargue') || text.includes('pendiente') || text.includes('incidencia') || text.includes('revisión')) return 'warning';
   return 'neutral';
 }
@@ -155,19 +156,19 @@ function setDashboardMetricLabels(summary) {
   }
   if (summary.data_mode === 'Archivo Excel') {
     const m = summary.data_metrics || {};
-    $('#metricActiveLabel').textContent = 'Pedidos de cliente identificados';
-    $('#metricActiveHint').textContent = 'Identificadores no vacíos en el archivo';
+    $('#metricActiveLabel').textContent = 'Pedidos identificados';
+    $('#metricActiveHint').textContent = 'Grupos de pedidos del archivo';
     $('#metricShippedLabel').textContent = 'Documentos distintos';
-    $('#metricShippedHint').textContent = 'Números de documento únicos';
-    $('#metricDelayedLabel').textContent = 'Posiciones importadas';
-    $('#metricDelayedHint').textContent = 'Filas válidas procesadas';
-    $('#metricLoadingLabel').textContent = 'Referencias de producto';
-    $('#metricLoadingHint').textContent = 'Materiales distintos identificados';
-    $('#metricActive').textContent = m.unique_customer_orders ?? '—';
-    $('#metricShipped').textContent = m.unique_documents ?? '—';
-    $('#metricDelayed').textContent = m.rows_imported ?? '—';
-    $('#metricLoading').textContent = m.unique_products ?? '—';
-    $('#attentionList').innerHTML = '<div class="empty-state">No se calculan demoras con este extracto: no contiene fechas de inicio para cada etapa ni límites operativos aprobados.</div>';
+    $('#metricShippedHint').textContent = 'Documentos relacionados';
+    $('#metricDelayedLabel').textContent = 'UMp identificadas';
+    $('#metricDelayedHint').textContent = 'Unidades de manipulación';
+    $('#metricLoadingLabel').textContent = 'Ubicaciones registradas';
+    $('#metricLoadingHint').textContent = 'Ubicaciones ficticias de prueba';
+    $('#metricActive').textContent = summary.total_orders ?? m.unique_customer_orders ?? '—';
+    $('#metricShipped').textContent = summary.total_documents ?? m.unique_documents ?? '—';
+    $('#metricDelayed').textContent = summary.total_ump ?? m.unique_ump_ids ?? '—';
+    $('#metricLoading').textContent = summary.total_locations ?? m.unique_locations ?? '—';
+    $('#attentionList').innerHTML = '<div class="empty-state">Las ubicaciones, UMp y pasos añadidos para pruebas son datos simulados. No se calculan demoras reales sin tiempos por etapa y límites operativos aprobados.</div>';
   } else {
     $('#metricActiveLabel').textContent = 'Pedidos activos';
     $('#metricActiveHint').textContent = 'En proceso dentro del almacén';
@@ -320,6 +321,10 @@ function renderExcelDetail(order) {
   const docs = order.documents || [];
   const items = order.items || [];
   const simulation = order.simulation || null;
+  const stepRows = (simulation?.steps || order.phase_steps || []).map(step => {
+    const stateClass = step.status === 'COMPLETADO' ? 'success' : (step.status === 'EN PROCESO' ? 'warning' : (step.status === 'INICIADO' ? 'info' : 'neutral'));
+    return `<div class="info-line"><span>Paso ${step.number} · ${escapeHtml(step.name)}</span><strong><span class="status-badge ${stateClass}">${escapeHtml(step.status)}</span></strong></div>`;
+  }).join('');
   const simulationPanel = simulation ? `
     <article class="panel detail-wide-panel">
       <h2 class="subsection-title">Escenario de prueba añadido a TRAZA+</h2>
@@ -332,6 +337,7 @@ function renderExcelDetail(order) {
         <div class="info-line"><span>Estado derivado del extracto original</span><strong>${escapeHtml(simulation.source_status || order.source_status || '—')}</strong></div>
         <div class="info-line"><span>Nota</span><strong>${escapeHtml(simulation.note || 'Escenario de prueba añadido.')}</strong></div>
       </div>
+      ${stepRows ? `<h3 class="subsection-title">Avance de los tres pasos</h3><div class="info-list">${stepRows}</div>` : ''}
     </article>` : '';
   const transports = order.dt_units || order.transport_units || [];
   const umps = order.ump_units || [];
@@ -340,7 +346,7 @@ function renderExcelDetail(order) {
     <td>${escapeHtml(item.document_id)}</td><td>${escapeHtml(item.document_position || '—')}</td>
     <td><strong>${escapeHtml(item.reference || '—')}</strong></td><td>${formatNumber(item.quantity)}</td>
     <td>${escapeHtml(item.unit || '—')}</td><td>${formatNumber(item.requested_quantity)}</td>
-    <td>${escapeHtml(item.requested_unit || '—')}</td><td>${escapeHtml(item.phase_id || '—')}</td>
+    <td>${escapeHtml(item.requested_unit || '—')}</td><td>${escapeHtml([item.phase_id, item.phase_position].filter(Boolean).join(' / ') || '—')}</td>
   </tr>`).join('') || '<tr><td colspan="8" class="table-empty">No hay posiciones de producto disponibles.</td></tr>';
   const docRows = docs.map(doc => `<tr><td><strong>${escapeHtml(doc.document_id)}</strong></td><td>${doc.goods_issue_dates.map(formatDate).join(', ') || 'Sin fecha en el archivo'}</td><td>${(doc.transport_units || []).map(escapeHtml).join(', ') || 'No informada'}</td></tr>`).join('') || '<tr><td colspan="3" class="table-empty">No hay documentos relacionados.</td></tr>';
   const transportRows = transports.map(unit => `<tr><td><strong>${escapeHtml(unit.dt_id || unit.transport_unit_id || '—')}</strong></td><td>${escapeHtml(unit.carrier || '—')}</td><td>${escapeHtml(unit.itinerary || '—')}</td><td>${escapeHtml(unit.recipient_code || '—')}</td></tr>`).join('') || '<tr><td colspan="4" class="table-empty">No hay DT / unidad de transporte informada en el archivo.</td></tr>';
@@ -377,19 +383,19 @@ function renderExcelDetail(order) {
         <div class="info-line"><span>Itinerario</span><strong>${escapeHtml((order.itineraries || []).join(', ') || 'No informado')}</strong></div>
         <div class="info-line"><span>Fuente</span><strong>${escapeHtml(order.data_origin || 'Archivo Excel')}</strong></div>
       </div></article>
-      <article class="panel"><h2 class="subsection-title">Documentos y fechas de salida</h2><div class="table-wrap"><table><thead><tr><th>Documento</th><th>Fecha registrada</th><th>Unidad de transporte</th></tr></thead><tbody>${docRows}</tbody></table></div><div class="location-box"><span>Ubicación interna</span><strong>No incluida en el archivo</strong><small>TRAZA+ no infiere una ubicación física a partir del documento o la unidad de transporte.</small></div></article>
+      <article class="panel"><h2 class="subsection-title">Documentos y fechas de salida</h2><div class="table-wrap"><table><thead><tr><th>Documento</th><th>Fecha registrada</th><th>Unidad de transporte</th></tr></thead><tbody>${docRows}</tbody></table></div><div class="location-box"><span>Ubicación de almacén (dato ficticio)</span><strong>${escapeHtml((order.locations || []).join(' · ') || order.location || 'No incluida en el archivo')}</strong><small>Ubicación simulada agregada únicamente para pruebas; no corresponde a una posición real de SAP.</small></div></article>
     </div>
     ${simulationPanel}
-    <article class="panel detail-wide-panel"><h2 class="subsection-title">Posiciones y productos</h2><p class="panel-description">Se muestran hasta 100 posiciones de este grupo. Las cantidades de posición y solicitadas se mantienen como columnas independientes.</p><div class="table-wrap"><table><thead><tr><th>Documento</th><th>Posición</th><th>Material</th><th>Cantidad</th><th>UM</th><th>Ctd. total solicitada</th><th>UM solicitada</th><th>Fase</th></tr></thead><tbody>${itemRows}</tbody></table></div>${items.length > 100 ? `<p class="filter-hint">Mostrando 100 de ${items.length} posiciones. El servicio conserva todas las posiciones importadas.</p>` : ''}</article>
+    <article class="panel detail-wide-panel"><h2 class="subsection-title">Posiciones y productos</h2><p class="panel-description">Se muestran hasta 100 posiciones de este grupo. Las cantidades de posición y solicitadas se mantienen como columnas independientes.</p><div class="table-wrap"><table><thead><tr><th>Documento</th><th>Posición</th><th>Material</th><th>Cantidad</th><th>UM</th><th>Ctd. total solicitada</th><th>UM solicitada</th><th>Fase / posición ficticia</th></tr></thead><tbody>${itemRows}</tbody></table></div><p class="panel-description">${formatNumber(productCount)} referencia(s) distintas en el grupo.</p></article>
     <div class="detail-lower-grid">
-      <article class="panel"><h2 class="subsection-title">DT / unidad de transporte</h2><p class="panel-description">Identificador tomado sin cambios del campo original “Unidad de transporte”. Se presenta con la nomenclatura DT usada en este proyecto.</p><div class="table-wrap"><table><thead><tr><th>DT / unidad de transporte</th><th>Transportista</th><th>Itinerario</th><th>Destinatario</th></tr></thead><tbody>${transportRows}</tbody></table></div></article>
-      <article class="panel"><h2 class="subsection-title">UMp (unidad de manipulación)</h2><p class="panel-description">Las UMp se leen de una columna explícita. Los valores de prueba llevan la marca “Dato simulado” y no representan identificadores reales de SAP.</p><div class="table-wrap"><table><thead><tr><th>UMp</th><th>Contenido asociado</th><th>Documento(s)</th><th>Tipo de dato</th><th>Origen</th></tr></thead><tbody>${umpRows}</tbody></table></div></article>
+      <article class="panel"><h2 class="subsection-title">DT / unidades de transporte</h2><div class="table-wrap"><table><thead><tr><th>Identificador</th><th>Transportista</th><th>Itinerario</th><th>Destinatario</th></tr></thead><tbody>${transportRows}</tbody></table></div></article>
+      <article class="panel"><h2 class="subsection-title">UMp / unidades de manipulación</h2><div class="table-wrap"><table><thead><tr><th>UMp</th><th>Contenido</th><th>Documentos</th><th>Origen del dato</th><th>Procedencia</th></tr></thead><tbody>${umpRows}</tbody></table></div></article>
     </div>
-    <article class="panel"><h2 class="subsection-title">Eventos sustentados por el archivo</h2><div class="event-list">${eventRows}</div><div class="data-limitation">El extracto solo aporta la fecha de salida de mercancías. No incluye marcas de tiempo para reconstruir recepción, picking, empaque, staging, puerta o cargue. Por esta razón, no se dibuja una línea de tiempo de etapas no disponibles.</div></article>
+    <article class="panel detail-wide-panel"><h2 class="subsection-title">Datos complementarios del extracto</h2><div class="table-wrap"><table><thead><tr><th>Documento</th><th>Posición</th><th>Lote</th><th>Propietario</th><th>Disponente</th><th>Partición</th><th>Peso</th><th>Volumen</th><th>Tipo doc.</th><th>Clase proceso</th><th>Código WT</th><th>Código error</th></tr></thead><tbody>${technicalRows}</tbody></table></div></article>
+    <article class="panel detail-wide-panel"><h2 class="subsection-title">Fechas de salida registradas</h2><div class="event-list">${eventRows}</div></article>
   `;
   navigate('detail');
-}
-function renderSapDetail(order) {
+}function renderSapDetail(order) {
   const alert = order.alert;
   const stages = ['Pedido registrado', 'Picking', 'Empaque', 'Zona de despacho', 'Puerta de embarque', 'Cargue', 'Salida'];
   const currentIndex = progressIndex(order.stage);
@@ -451,7 +457,40 @@ async function loadAlerts() {
   try {
     const data = await api('/api/alerts');
     state.alerts = data.alerts || [];
+    if (!state.mode || state.mode === 'Sin datos') {
+      try { const summary = await api('/api/summary'); state.mode = summary.data_mode || state.mode; } catch {}
+    }
     $('#alertsNotice').textContent = data.message;
+    if (state.mode === 'Archivo Excel' || (Array.isArray(data.progress) && data.progress.length)) {
+      const rows = data.progress || [];
+      const counts = rows.reduce((acc, row) => {
+        const key = String(row.status || 'NO INFORMADO').toUpperCase();
+        acc[key] = (acc[key] || 0) + 1;
+        return acc;
+      }, {});
+      $('#page-alerts .page-heading p').textContent = 'Consulta el avance de los pasos simulados. Las ubicaciones y UMp de prueba no representan estados reales de SAP.';
+      const metricLabels = $$('#page-alerts .metric-card .metric-top span');
+      if (metricLabels[0]) metricLabels[0].textContent = 'Pedidos en proceso';
+      if (metricLabels[1]) metricLabels[1].textContent = 'Pedidos completados';
+      if (metricLabels[2]) metricLabels[2].textContent = 'Pedidos iniciados';
+      const metricHints = $$('#page-alerts .metric-card small');
+      if (metricHints[0]) metricHints[0].textContent = 'Con avance pendiente';
+      if (metricHints[1]) metricHints[1].textContent = 'Tres pasos completados';
+      if (metricHints[2]) metricHints[2].textContent = 'Primer paso iniciado';
+      $('#alertCount').textContent = counts['EN PROCESO'] || 0;
+      $('#alertStages').textContent = counts['COMPLETADO'] || 0;
+      $('#thresholdState').textContent = counts['INICIADO'] || 0;
+      const table = $('#alertsTable').closest('table');
+      table.querySelector('thead').innerHTML = '<tr><th>Pedido</th><th>Estado</th><th>Ubicaciones</th><th>Avance de pasos</th><th>UMp</th><th>Etapa</th><th></th></tr>';
+      $('#alertsTable').innerHTML = rows.map(row => {
+        const steps = (row.steps || []).map(step => `${step.number}. ${step.name}: ${step.status}`).join(' · ') || 'Sin pasos';
+        const locations = (row.locations || (row.location ? [row.location] : [])).join(', ') || 'No informada';
+        const umpCount = (row.ump_ids || []).length;
+        return `<tr><td><strong>${escapeHtml(row.order_id)}</strong></td><td>${statusBadge(row.status)}</td><td>${escapeHtml(locations)}</td><td>${escapeHtml(steps)}</td><td>${formatNumber(umpCount)}</td><td>${escapeHtml(row.stage || '—')}</td><td><button class="table-action view-order" data-order="${escapeHtml(row.order_id)}">Ver detalle →</button></td></tr>`;
+      }).join('') || '<tr><td colspan="7" class="table-empty">No hay pasos simulados para mostrar. Verifica que el Excel incluya las columnas de prueba.</td></tr>';
+      $('#alertsNotice').textContent = data.message || 'Avance de pruebas; no representa alertas operativas reales.';
+      return;
+    }
     $('#alertCount').textContent = data.configured ? state.alerts.length : '—';
     $('#alertStages').textContent = data.configured ? new Set(state.alerts.map(a => a.stage)).size : '—';
     $('#thresholdState').textContent = data.configured ? 'Activo' : 'Pendiente';
@@ -524,8 +563,7 @@ async function connectionAction(endpoint, buttonId) {
     button.disabled = false;
     button.textContent = initial;
   }
-}
-function renderImportSummary(metadata) {
+}function renderImportSummary(metadata) {
   if (!metadata) {
     $('#importStatusBadge').className = 'status-badge neutral';
     $('#importStatusBadge').textContent = 'Sin datos';

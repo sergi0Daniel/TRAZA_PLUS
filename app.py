@@ -1,4 +1,8 @@
 """TRAZA+ - seguimiento de pedidos de grifería dentro del centro de distribución.
+
+Modo predeterminado: sin datos hasta que se conecte SAP EWM o se importe un archivo Excel.
+La conexión con SAP EWM solo se activa con endpoints y credenciales autorizados por TI.
+La aplicación realiza consultas de lectura; no modifica pedidos ni ejecuta tareas en SAP.
 """
 from __future__ import annotations
 
@@ -142,38 +146,61 @@ def all_alerts(orders: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def summary(orders: list[dict[str, Any]]) -> dict[str, Any]:
     stage_counts: dict[str, int] = {}
+    status_counts = {
+        "INICIADO": 0,
+        "EN PROCESO": 0,
+        "COMPLETADO": 0,
+        "NO INFORMADO": 0,
+    }
+
     for order in orders:
         stage = order.get("stage") or "Etapa no determinada"
         stage_counts[stage] = stage_counts.get(stage, 0) + 1
+
+        status = str(order.get("status") or "NO INFORMADO").upper()
+        if status not in status_counts:
+            status = "NO INFORMADO"
+        status_counts[status] += 1
+
     if is_excel_mode():
         meta = IMPORTED_META or {}
-        explicit_statuses = [
-            str(order.get("status") or "").strip().lower()
+        source_statuses = [
+            str(order.get("source_status") or "")
             for order in orders
-            if str(order.get("status") or "").strip().lower() not in {"", "estado no determinado"}
         ]
-        shipped_count = sum(
-            1 for status in explicit_statuses
-            if "despach" in status or "salida de mercanc" in status
+        shipped_count = sum(value == "Despachado" for value in source_statuses)
+        scheduled_count = sum(
+            value == "Programado para despacho" for value in source_statuses
         )
+        mixed_count = sum(
+            value == "Fechas mixtas / revisar despacho" for value in source_statuses
+        )
+
         return {
             "total_orders": len(orders),
-            # El extracto no trae un estado operativo confiable por pedido.
-            # Se muestran como no disponibles los KPI que no pueden calcularse.
-            "active_orders": None,
-            "shipped_orders": shipped_count if explicit_statuses else None,
+            "active_orders": status_counts["INICIADO"] + status_counts["EN PROCESO"],
+            "shipped_orders": shipped_count,
+            "scheduled_orders": scheduled_count,
+            "mixed_date_orders": mixed_count,
             "delayed_orders": None,
             "loading_orders": None,
             "total_documents": meta.get("unique_documents", 0),
-            "stage_counts": {k: v for k, v in stage_counts.items() if k != "Etapa no determinada"},
+            "total_products": meta.get("unique_products", 0),
+            "total_transport_units": meta.get("unique_transport_units", 0),
+            "total_ump": meta.get("unique_ump_ids", 0),
+            "total_locations": meta.get("unique_locations", 0),
+            "stage_counts": stage_counts,
+            "simulation_counts": status_counts,
             "average_stage_minutes": None,
             "alerts_configured": False,
             "data_mode": "Archivo Excel",
             "last_sync": meta.get("loaded_at"),
-            "warning": (f"Datos cargados manualmente desde {meta.get('file_name', 'archivo Excel')}. "
-                        "El archivo no aporta un estado operativo ni tiempos por etapa suficientes para calcular "
-                        "pedidos activos, demoras o alistamiento. La fecha de salida se conserva como dato informado "
-                        "y no marca automáticamente un pedido como despachado."),
+            "warning": (
+                f"Datos cargados desde {meta.get('file_name', 'archivo Excel')}. "
+                "Las UPM, ubicaciones y fases identificadas como ficticias "
+                "son datos de simulación. No se calculan demoras reales "
+                "sin marcas de tiempo por etapa y SLA aprobados."
+            ),
             "data_metrics": meta,
         }
 
@@ -182,27 +209,50 @@ def summary(orders: list[dict[str, Any]]) -> dict[str, Any]:
             "total_orders": 0,
             "active_orders": 0,
             "shipped_orders": 0,
+            "scheduled_orders": 0,
             "delayed_orders": 0,
             "loading_orders": 0,
+            "total_documents": 0,
+            "total_products": 0,
+            "total_transport_units": 0,
+            "total_ump": 0,
+            "total_locations": 0,
             "stage_counts": {},
+            "simulation_counts": status_counts,
             "average_stage_minutes": None,
             "alerts_configured": False,
             "data_mode": "Sin datos",
             "last_sync": None,
-            "warning": "No hay datos disponibles. Conecta SAP EWM o importa un extracto Excel desde la sección Conexión SAP EWM.",
+            "warning": "No hay datos disponibles. Conecta SAP EWM o importa un extracto Excel.",
             "data_metrics": {},
         }
 
     alerts = all_alerts(orders)
-    durations = [elapsed_minutes(o) for o in orders if elapsed_minutes(o) is not None]
+    durations = [
+        elapsed_minutes(order)
+        for order in orders
+        if elapsed_minutes(order) is not None
+    ]
     return {
         "total_orders": len(orders),
-        "active_orders": sum(1 for o in orders if o.get("stage") != "Despachado"),
-        "shipped_orders": sum(1 for o in orders if o.get("stage") == "Despachado"),
+        "active_orders": sum(1 for order in orders if order.get("stage") != "Despachado"),
+        "shipped_orders": sum(1 for order in orders if order.get("stage") == "Despachado"),
+        "scheduled_orders": 0,
         "delayed_orders": len(alerts),
-        "loading_orders": sum(1 for o in orders if o.get("stage") in ("Cargue", "Puerta de embarque")),
+        "loading_orders": sum(
+            1 for order in orders
+            if order.get("stage") in ("Cargue", "Puerta de embarque")
+        ),
+        "total_documents": 0,
+        "total_products": 0,
+        "total_transport_units": 0,
+        "total_ump": 0,
+        "total_locations": 0,
         "stage_counts": stage_counts,
-        "average_stage_minutes": round(sum(durations) / len(durations)) if durations else None,
+        "simulation_counts": status_counts,
+        "average_stage_minutes": (
+            round(sum(durations) / len(durations)) if durations else None
+        ),
         "alerts_configured": thresholds() is not None,
         "data_mode": "SAP EWM",
         "last_sync": LIVE_LAST_SYNC if is_live_mode() else None,
@@ -360,6 +410,13 @@ def api_orders():
             "position_count": len(order.get("items", [])),
             "unique_product_count": len({item.get("reference") for item in order.get("items", []) if item.get("reference")}),
             "goods_issue_months": order.get("goods_issue_months", []),
+            "ump_ids": order.get("ump_ids", []),
+            "ump_units": order.get("ump_units", []),
+            "locations": order.get("locations", []),
+            "phase_steps": order.get("phase_steps", []),
+            "simulation": order.get("simulation", {}),
+            "source_status": order.get("source_status"),
+            "is_simulated": order.get("is_simulated", False),
         })
     return jsonify({"orders": compact, "total": total, "shown": len(compact), "page": page, "limit": limit,
                     "has_more": start + len(compact) < total, "mode": current_data_mode()})
@@ -378,18 +435,64 @@ def api_order_detail(order_id: str):
 
 @app.get("/api/alerts")
 def api_alerts():
-    limits = thresholds()
-    if not current_orders():
-        return jsonify({"alerts": [], "configured": False,
-                        "message": "No hay datos disponibles para generar alertas. Conecta SAP EWM o importa un Excel."})
+    orders = current_orders()
+
+    if not orders:
+        return jsonify({
+            "alerts": [],
+            "progress": [],
+            "configured": False,
+            "message": "No hay datos disponibles para generar alertas.",
+        })
+
     if is_excel_mode():
-        return jsonify({"alerts": [], "configured": False,
-                        "message": "El archivo importado contiene fechas de salida de mercancías, pero no marcas de tiempo para cada etapa ni tiempos objetivo aprobados. No se calculan demoras definitivas."})
+        progress = []
+        for order in orders:
+            simulation = order.get("simulation") or {}
+            steps = simulation.get("steps") or order.get("phase_steps") or []
+            if not steps:
+                continue
+
+            progress.append({
+                "order_id": order.get("order_id"),
+                "status": simulation.get("status") or order.get("status"),
+                "stage": simulation.get("stage") or order.get("stage"),
+                "location": order.get("location"),
+                "locations": order.get("locations", []),
+                "ump_ids": order.get("ump_ids", []),
+                "steps": steps,
+                "is_simulated": True,
+            })
+
+        return jsonify({
+            "alerts": [],
+            "progress": progress,
+            "configured": False,
+            "message": (
+                "Se muestra el avance de las fases simuladas. "
+                "No se calculan demoras reales sin tiempos de inicio por etapa "
+                "y límites operativos aprobados."
+            ),
+        })
+
+    limits = thresholds()
     if not limits:
-        return jsonify({"alerts": [], "configured": False,
-                        "message": "Los tiempos objetivo para datos de SAP EWM aún no han sido definidos por Operaciones."})
-    return jsonify({"alerts": all_alerts(current_orders()), "configured": True,
-                    "message": "Alertas calculadas con los límites configurados por Operaciones."})
+        return jsonify({
+            "alerts": [],
+            "progress": [],
+            "configured": False,
+            "message": (
+                "Los tiempos objetivo para datos de SAP EWM "
+                "aún no han sido definidos por Operaciones."
+            ),
+        })
+
+    return jsonify({
+        "alerts": all_alerts(orders),
+        "progress": [],
+        "configured": True,
+        "message": "Alertas calculadas con los límites configurados por Operaciones.",
+    })
 
 
 @app.get("/api/integration/status")
