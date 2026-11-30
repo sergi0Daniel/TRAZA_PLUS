@@ -1,8 +1,4 @@
 """TRAZA+ - seguimiento de pedidos de grifería dentro del centro de distribución.
-
-Modo predeterminado: sin datos hasta que se conecte SAP EWM o se importe un archivo Excel.
-La conexión con SAP EWM solo se activa con endpoints y credenciales autorizados por TI.
-La aplicación realiza consultas de lectura; no modifica pedidos ni ejecuta tareas en SAP.
 """
 from __future__ import annotations
 
@@ -29,6 +25,19 @@ app.logger.setLevel(logging.INFO)
 LOCK = RLock()
 EWM = EWMConnector.from_environment()
 AI = AIService.from_environment()
+
+
+def utc_now() -> datetime:
+    """Devuelve la fecha y hora actual en UTC."""
+    return datetime.now(timezone.utc)
+
+
+def iso(value: datetime) -> str:
+    """Convierte una fecha a formato ISO 8601 terminado en Z cuando está en UTC."""
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+
 
 LIVE_ORDERS: list[dict[str, Any]] = []
 LIVE_LAST_SYNC: str | None = None
